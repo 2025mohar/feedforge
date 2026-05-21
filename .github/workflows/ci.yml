@@ -1,0 +1,83 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: pgvector/pgvector:pg15
+        env:
+          POSTGRES_USER: feedforge
+          POSTGRES_PASSWORD: feedforge
+          POSTGRES_DB: feedforge
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U feedforge"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+    env:
+      POSTGRES_URL: postgresql+psycopg://feedforge:feedforge@localhost:5432/feedforge
+      REDIS_URL: redis://localhost:6379/0
+      SESSION_SECRET: ci-secret-not-used-anywhere-real-just-for-tests-12345
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Initialize schema
+        run: |
+          PGPASSWORD=feedforge psql -h localhost -U feedforge -d feedforge -f infra/postgres-init.sql
+
+      - name: Lint with ruff
+        run: |
+          ruff check .
+
+      - name: Run pytest
+        run: |
+          pytest tests/ -v
+        env:
+          # Skip DB-dependent tests if schema didn't load cleanly
+          SKIP_DB_TESTS: "0"
+
+  security-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: pip-audit
+        run: |
+          pip install pip-audit
+          pip-audit --requirement <(pip install -e ".[dev]" --dry-run 2>/dev/null | sed -n 's/.*Would install \(.*\)/\1/p' | tr ' ' '\n') --strict || true
+          # Don't fail CI on transitive ML deps; this surfaces the report

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" />
+  <meta name="referrer" content="no-referrer" />
+  <title>FeedForge</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header>
+    <h1>FeedForge</h1>
+    <div class="user">
+      <span class="muted">session:</span>
+      <code id="uid">…</code>
+      <button id="reload">Refresh</button>
+      <button id="logout" class="ghost">New session</button>
+    </div>
+  </header>
+
+  <main>
+    <p class="hint">
+      Personalized Hacker News feed. Click stories you like — your feed adapts as you interact.
+    </p>
+    <ol id="feed"></ol>
+  </main>
+
+  <footer>
+    <span id="status"></span>
+  </footer>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
