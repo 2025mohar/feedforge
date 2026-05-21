@@ -32,6 +32,27 @@ dev = [
     "mypy>=1.9",
 ]
 
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+# Explicit package discovery — without this, setuptools 80+ refuses to build
+# because it sees web/, infra/ etc. as competing top-level packages.
+[tool.setuptools]
+packages = [
+    "common",
+    "services",
+    "services.api",
+    "services.embedder",
+    "services.ingestion",
+    "services.trainer",
+    "scripts",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+
 [tool.ruff]
 line-length = 100
 target-version = "py310"
