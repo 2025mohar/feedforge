@@ -12,7 +12,11 @@ A personalized content recommendation engine for Hacker News, built to demonstra
 
 FeedForge ingests Hacker News stories in real time, embeds them with a sentence transformer, and serves each user a personalized feed using a two-stage **retrieval + ranking** pipeline. As users click on stories, the system updates their interest vector atomically (race-safe) and periodically retrains a LightGBM ranker on logged feedback — an online learning loop you can watch improve in real time.
 
-**Live demo:** *(deploy URL goes here)*
+**Live demo:** *(deploy URL goes here — see [`docs/deploy.md`](docs/deploy.md))*
+
+![Feed screenshot](docs/screenshots/01-feed-home.png)
+
+*Each row shows the rank score, candidate source (`ann` = retrieved by vector similarity to your interest vector, `popular` = recency/popularity fallback), latency at the bottom. p99 measured at 25 ms on dev hardware.*
 
 ## Architecture
 
@@ -141,6 +145,23 @@ scripts/       backfill, stress test
 tests/         Unit + integration tests
 docs/          design.md
 ```
+
+## Deploy
+
+A ready-to-go `Dockerfile` + `fly.toml` are included.
+
+```bash
+brew install flyctl
+fly launch --copy-config
+fly secrets set SESSION_SECRET=...
+fly deploy
+```
+
+Full step-by-step in [`docs/deploy.md`](docs/deploy.md).
+
+## Writeup
+
+A short [postmortem of a concurrency bug](docs/blog/race-condition-postmortem.md) I found during stress testing — discovered, diagnosed, fixed with `pg_advisory_xact_lock`, regression-tested.
 
 ## Roadmap
 
