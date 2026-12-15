@@ -1,6 +1,7 @@
 """Centralized config loaded from environment variables / .env."""
 from __future__ import annotations
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -8,6 +9,14 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     postgres_url: str = "postgresql+psycopg://feedforge:feedforge@localhost:5432/feedforge"
+    @field_validator("postgres_url")
+    @classmethod
+    def use_psycopg(cls, value: str) -> str:
+        scheme, separator, address = value.partition("://")
+        if scheme in {"postgres", "postgresql"} and separator:
+            return f"postgresql+psycopg://{address}"
+        return value
+
     redis_url: str = "redis://localhost:6379/0"
 
     embed_model: str = "sentence-transformers/all-MiniLM-L6-v2"
@@ -36,6 +45,8 @@ class Settings(BaseSettings):
     # CORS / CSRF
     # Comma-separated; "*" disabled deliberately. Cookies require an explicit allowlist.
     allowed_origins: str = "http://localhost:8000,http://127.0.0.1:8000,http://localhost:8765,http://127.0.0.1:8765"
+
+    render_external_url: str = ""
 
     # DB pool
     db_pool_size: int = 10
@@ -66,6 +77,8 @@ class Settings(BaseSettings):
 
     @property
     def origins_list(self) -> list[str]:
+        if self.render_external_url:
+            return [self.render_external_url.rstrip("/")]
         return [o.strip() for o in self.allowed_origins.split(",") if o.strip()]
 
     def assert_prod_safe(self) -> None:

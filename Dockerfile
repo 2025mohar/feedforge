@@ -9,7 +9,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 COPY pyproject.toml ./
 # Install runtime deps (no dev, no embedder ML stack — embedder runs as a separate service)
-RUN pip install --user \
+RUN python -m venv /opt/feedforge \
+ && /opt/feedforge/bin/pip install \
     fastapi 'uvicorn[standard]' httpx sqlalchemy 'psycopg[binary]' pgvector redis \
     pydantic pydantic-settings numpy pandas lightgbm prometheus-client \
     tenacity python-dotenv jinja2 itsdangerous slowapi
@@ -17,14 +18,18 @@ RUN pip install --user \
 # ---- runtime stage ----
 FROM python:3.11-slim
 WORKDIR /app
-ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PATH=/root/.local/bin:$PATH
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PATH=/opt/feedforge/bin:$PATH
 
 # Non-root user
-RUN useradd -m -u 1000 ff && chown -R ff /app
+RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 \
+ && rm -rf /var/lib/apt/lists/* \
+ && useradd -m -u 1000 ff && chown -R ff /app
 
-COPY --from=builder /root/.local /root/.local
+COPY --from=builder /opt/feedforge /opt/feedforge
 COPY --chown=ff:ff common ./common
 COPY --chown=ff:ff services ./services
+COPY --chown=ff:ff scripts ./scripts
+COPY --chown=ff:ff infra/postgres-init.sql ./infra/postgres-init.sql
 COPY --chown=ff:ff web ./web
 COPY --chown=ff:ff pyproject.toml ./
 

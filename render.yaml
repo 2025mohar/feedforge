@@ -1,0 +1,29 @@
+services:
+  - type: web
+    name: feedforge-mohar
+    runtime: docker
+    plan: free
+    region: oregon
+    healthCheckPath: /healthz
+    dockerCommand: sh -c 'python -m scripts.init_database && exec python -m services.api'
+    envVars:
+      - key: ENV
+        value: prod
+      - key: PORT
+        value: "8000"
+      - key: SESSION_SECURE_COOKIE
+        value: "true"
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: METRICS_TOKEN
+        generateValue: true
+      - key: POSTGRES_URL
+        fromDatabase:
+          name: feedforge-postgres
+          property: connectionString
+
+databases:
+  - name: feedforge-postgres
+    plan: free
+    region: oregon
+    ipAllowList: []
