@@ -5,7 +5,7 @@ services:
     plan: free
     region: oregon
     healthCheckPath: /healthz
-    dockerCommand: sh -c 'python -m scripts.init_database && exec python -m services.api'
+    dockerCommand: python -m scripts.serve_hosted
     envVars:
       - key: DEMO_SNAPSHOT
         value: "true"
