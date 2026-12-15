@@ -115,6 +115,7 @@ class FeedResponse(BaseModel):
     user_id: str
     items: list[FeedItem]
     feed_id: str | None = None
+    demo_snapshot: bool = False
 
 
 class EventIn(BaseModel):
@@ -291,7 +292,12 @@ def feed(
                     snapshots,
                 )
         FEED_REQS.labels(status="ok").inc()
-        return FeedResponse(user_id=user_id, items=items, feed_id=feed_id)
+        return FeedResponse(
+            user_id=user_id,
+            items=items,
+            feed_id=feed_id,
+            demo_snapshot=settings.demo_snapshot,
+        )
 
 
 @app.post("/event")

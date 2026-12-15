@@ -13,6 +13,7 @@ from dataclasses import dataclass
 import numpy as np
 from sqlalchemy import text
 
+from common.config import settings
 from common.db import get_session
 
 
@@ -45,14 +46,14 @@ def _popular_candidates(k: int) -> list[Candidate]:
         """
         SELECT id
         FROM items
-        WHERE created_at > NOW() - INTERVAL '3 days'
+        WHERE (:demo_snapshot OR created_at > NOW() - INTERVAL '3 days')
           AND embedded_at IS NOT NULL
         ORDER BY score DESC NULLS LAST, created_at DESC
         LIMIT :k
         """
     )
     with get_session() as s:
-        rows = s.execute(sql, {"k": k}).all()
+        rows = s.execute(sql, {"k": k, "demo_snapshot": settings.demo_snapshot}).all()
     return [Candidate(item_id=r[0], similarity=None, source="popular") for r in rows]
 
 

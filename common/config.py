@@ -47,6 +47,7 @@ class Settings(BaseSettings):
     allowed_origins: str = "http://localhost:8000,http://127.0.0.1:8000,http://localhost:8765,http://127.0.0.1:8765"
 
     render_external_url: str = ""
+    demo_snapshot: bool = False
 
     # DB pool
     db_pool_size: int = 10

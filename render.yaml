@@ -7,6 +7,8 @@ services:
     healthCheckPath: /healthz
     dockerCommand: sh -c 'python -m scripts.init_database && exec python -m services.api'
     envVars:
+      - key: DEMO_SNAPSHOT
+        value: "true"
       - key: ENV
         value: prod
       - key: PORT

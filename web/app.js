@@ -124,6 +124,9 @@ async function loadFeed() {
   const data = await r.json();
   const ms = Math.round(performance.now() - t0);
   $("#status").textContent = `Served ${data.items.length} items in ${ms}ms · user=${data.user_id}`;
+  if (data.demo_snapshot) {
+    $("#status").textContent += " · Hacker News snapshot";
+  }
   $("#uid").textContent = data.user_id;
 
   const ol = $("#feed");

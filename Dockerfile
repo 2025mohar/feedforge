@@ -29,7 +29,7 @@ COPY --from=builder /opt/feedforge /opt/feedforge
 COPY --chown=ff:ff common ./common
 COPY --chown=ff:ff services ./services
 COPY --chown=ff:ff scripts ./scripts
-COPY --chown=ff:ff infra/postgres-init.sql ./infra/postgres-init.sql
+COPY --chown=ff:ff infra/postgres-init.sql infra/demo-stories.jsonl ./infra/
 COPY --chown=ff:ff web ./web
 COPY --chown=ff:ff pyproject.toml ./
 
