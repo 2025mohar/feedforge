@@ -90,3 +90,15 @@ Same architecture works on:
 - **Railway**: connect repo, set env vars, attach Postgres with pgvector add-on
 - **Render**: deploy from GitHub, attach managed Postgres
 - **Self-hosted**: `docker compose -f infra/docker-compose.yml up -d` then point a reverse proxy at the API
+
+## Applying the ranking schema and activating a model
+
+Run `infra/postgres-init.sql` against the target database before deploying the
+updated API. The script can be reapplied to an existing database. Older events
+remain available for analysis. Training uses candidate snapshots captured after
+the upgrade and waits one day for click labels to mature.
+
+Run `python -m services.trainer.train` with the same `RANKER_MODEL_PATH` as the API
+and a shared filesystem or mounted volume. After the trainer reports it saved a
+model, restart all API workers so they load the new version. Keep the previous
+model artifact if you need to roll back.

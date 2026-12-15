@@ -1,17 +1,15 @@
 """Trains a LightGBM ranker on logged user feedback.
 
-Approach: treat impressions as negatives and clicks as positives within a
-session-like window per user. Each (user, item) pair becomes one example;
-features mirror those used at serving time so train/serve consistency holds.
+Each candidate served is one example, labeled by clicks on the same feed
+within one day. Training uses the exact feature vector captured at serving time.
 
 Run periodically (cron / Airflow / GitHub Actions). On success, writes the
 booster to the path the API reads at startup.
 """
 from __future__ import annotations
 
-import math
 import os
-from datetime import datetime, timezone
+from tempfile import NamedTemporaryFile
 
 import numpy as np
 import pandas as pd
@@ -30,72 +28,19 @@ log = get_logger(__name__)
 
 
 def build_dataset() -> pd.DataFrame:
-    sql = text(
-        """
-        SELECT
-            e.user_id,
-            e.item_id,
-            e.event_type,
-            e.rank_position,
-            e.created_at AS event_at,
-            i.created_at AS item_created_at,
-            i.score AS hn_score,
-            i.descendants AS hn_comments,
-            ue.embedding AS user_embedding,
-            ie.embedding AS item_embedding
-        FROM events e
-        JOIN items i              ON i.id = e.item_id
-        LEFT JOIN user_embeddings ue ON ue.user_id = e.user_id
-        LEFT JOIN item_embeddings ie ON ie.item_id = e.item_id
-        WHERE e.event_type IN ('impression', 'click')
-          AND e.created_at > NOW() - INTERVAL '30 days'
-        """
-    )
+    sql = text("""
+        SELECT sc.features, sc.created_at AS event_at, EXISTS (
+            SELECT 1 FROM events e
+            WHERE e.feed_id = sc.feed_id AND e.item_id = sc.item_id
+              AND e.user_id = sc.user_id AND e.event_type = 'click'
+              AND e.created_at BETWEEN sc.created_at AND sc.created_at + INTERVAL '1 day'
+        ) AS clicked
+        FROM served_candidates sc
+        WHERE sc.created_at BETWEEN NOW() - INTERVAL '30 days' AND NOW() - INTERVAL '1 day'
+        ORDER BY sc.created_at, sc.feed_id, sc.item_id
+    """)
     with get_session() as s:
-        rows = s.execute(sql).mappings().all()
-    if not rows:
-        return pd.DataFrame()
-    return pd.DataFrame(rows)
-
-
-def _cosine(a, b) -> float:
-    if a is None or b is None:
-        return 0.0
-    av = np.asarray(_to_list(a), dtype=np.float32)
-    bv = np.asarray(_to_list(b), dtype=np.float32)
-    if av.size == 0 or bv.size == 0:
-        return 0.0
-    na = np.linalg.norm(av) or 1.0
-    nb = np.linalg.norm(bv) or 1.0
-    return float(np.dot(av, bv) / (na * nb))
-
-
-def _to_list(raw):
-    if isinstance(raw, list):
-        return raw
-    if isinstance(raw, str):
-        return [float(x) for x in raw.strip("[]").split(",") if x]
-    return list(raw)
-
-
-def featurize(df: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
-    now = datetime.now(timezone.utc)
-    rows = []
-    labels = []
-    for _, r in df.iterrows():
-        sim = _cosine(r["user_embedding"], r["item_embedding"])
-        age_h = max((now - r["item_created_at"]).total_seconds() / 3600.0, 0.0)
-        rows.append(
-            [
-                sim,
-                math.log1p(r["hn_score"] or 0),
-                math.log1p(r["hn_comments"] or 0),
-                age_h,
-                1.0 if sim > 0 else 0.0,  # proxy for is_ann
-            ]
-        )
-        labels.append(1 if r["event_type"] == "click" else 0)
-    return np.asarray(rows, dtype=np.float32), np.asarray(labels, dtype=np.int32)
+        return pd.DataFrame(s.execute(sql).mappings().all())
 
 
 def train() -> None:
@@ -104,22 +49,29 @@ def train() -> None:
     if df.empty:
         log.warning("no events; nothing to train")
         return
-    n_clicks = (df["event_type"] == "click").sum()
+    n_clicks = df["clicked"].sum()
     log.info("training rows=%d clicks=%d", len(df), int(n_clicks))
     if n_clicks < 20:
         log.warning("too few clicks (%d); skipping", int(n_clicks))
         return
 
-    X, y = featurize(df)
+    # Keep every candidate from a served feed on the same side of the split.
+    cutoff = df["event_at"].iloc[int(len(df) * 0.8)]
+    train_rows = df[df["event_at"] < cutoff]
+    val_rows = df[df["event_at"] >= cutoff]
+    if train_rows["clicked"].nunique() < 2 or val_rows["clicked"].nunique() < 2:
+        log.warning("time split must contain clicks and non-clicks on both sides; skipping")
+        return
 
-    # simple time-based split (last 20% by event_at)
-    df_sorted = df.sort_values("event_at")
-    cutoff = int(len(df_sorted) * 0.8)
-    train_idx = df_sorted.index[:cutoff]
-    val_idx = df_sorted.index[cutoff:]
-
-    dtrain = lgb.Dataset(X[train_idx], label=y[train_idx])
-    dval = lgb.Dataset(X[val_idx], label=y[val_idx], reference=dtrain)
+    dtrain = lgb.Dataset(
+        np.asarray(train_rows["features"].tolist(), dtype=np.float32),
+        label=train_rows["clicked"].to_numpy(dtype=np.int32),
+    )
+    dval = lgb.Dataset(
+        np.asarray(val_rows["features"].tolist(), dtype=np.float32),
+        label=val_rows["clicked"].to_numpy(dtype=np.int32),
+        reference=dtrain,
+    )
 
     params = {
         "objective": "binary",
@@ -139,7 +91,16 @@ def train() -> None:
     )
 
     os.makedirs(os.path.dirname(settings.ranker_model_path) or ".", exist_ok=True)
-    booster.save_model(settings.ranker_model_path)
+    with NamedTemporaryFile(
+        dir=os.path.dirname(settings.ranker_model_path) or ".", delete=False
+    ) as pending:
+        temporary_path = pending.name
+    try:
+        booster.save_model(temporary_path)
+        os.replace(temporary_path, settings.ranker_model_path)
+    finally:
+        if os.path.exists(temporary_path):
+            os.unlink(temporary_path)
     log.info("saved ranker -> %s", settings.ranker_model_path)
 
 

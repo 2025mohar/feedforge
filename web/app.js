@@ -57,7 +57,7 @@ async function logout() {
   await loadFeed();
 }
 
-function buildRow(item, idx) {
+function buildRow(item, idx, feedId) {
   const li = document.createElement("li");
   li.className = "row";
 
@@ -78,6 +78,7 @@ function buildRow(item, idx) {
     logEvent({
       item_id: item.item_id,
       event_type: "click",
+      feed_id: feedId,
       rank_position: idx + 1,
     });
   });
@@ -127,7 +128,7 @@ async function loadFeed() {
 
   const ol = $("#feed");
   ol.replaceChildren();
-  data.items.forEach((item, idx) => ol.appendChild(buildRow(item, idx)));
+  data.items.forEach((item, idx) => ol.appendChild(buildRow(item, idx, data.feed_id)));
 }
 
 document.addEventListener("DOMContentLoaded", async () => {

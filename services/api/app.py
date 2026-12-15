@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from pathlib import Path
+from uuid import uuid4
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
@@ -37,7 +38,7 @@ from .middleware import (
     SecurityHeadersMiddleware,
     unhandled_exception_handler,
 )
-from .ranker import get_ranker
+from .ranker import featurize, get_ranker
 from .timeouts import RequestTimeoutMiddleware
 from .user_vector import ensure_user, get_user_vector, update_user_vector_on_click
 
@@ -113,6 +114,7 @@ class FeedItem(BaseModel):
 class FeedResponse(BaseModel):
     user_id: str
     items: list[FeedItem]
+    feed_id: str | None = None
 
 
 class EventIn(BaseModel):
@@ -121,6 +123,7 @@ class EventIn(BaseModel):
     event_type: str = Field(..., pattern=r"^(impression|click|dwell)$")
     dwell_ms: int | None = Field(default=None, ge=0, le=3_600_000)
     rank_position: int | None = Field(default=None, ge=1, le=1000)
+    feed_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
 
 
 class WhoAmI(BaseModel):
@@ -246,7 +249,8 @@ def feed(
                 }
             )
 
-        scores = get_ranker().score(feature_rows)
+        features = featurize(feature_rows)
+        scores = get_ranker().score_features(features)
         order = scores.argsort()[::-1][:k]
 
         now = datetime.now(timezone.utc)
@@ -267,8 +271,27 @@ def feed(
                     age_hours=age_h,
                 )
             )
+        feed_id = uuid4().hex
+        snapshots = [
+            {
+                "feed_id": feed_id,
+                "user_id": user_id,
+                "item_id": feature_rows[idx]["id"],
+                "features": features[idx].tolist(),
+            }
+            for idx in order
+        ]
+        if snapshots:
+            with get_session() as s:
+                s.execute(
+                    text("""
+                        INSERT INTO served_candidates (feed_id, user_id, item_id, features)
+                        VALUES (:feed_id, :user_id, :item_id, :features)
+                    """),
+                    snapshots,
+                )
         FEED_REQS.labels(status="ok").inc()
-        return FeedResponse(user_id=user_id, items=items)
+        return FeedResponse(user_id=user_id, items=items, feed_id=feed_id)
 
 
 @app.post("/event")
@@ -295,6 +318,7 @@ def post_event(
                 event_type=ev.event_type,
                 dwell_ms=ev.dwell_ms,
                 rank_position=ev.rank_position,
+                feed_id=ev.feed_id,
             )
         )
     EVENT_REQS.labels(type=ev.event_type).inc()

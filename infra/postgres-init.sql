@@ -47,3 +47,17 @@ CREATE TABLE IF NOT EXISTS events (
 );
 CREATE INDEX IF NOT EXISTS events_user_idx ON events (user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS events_item_idx ON events (item_id);
+
+ALTER TABLE events ADD COLUMN IF NOT EXISTS feed_id TEXT;
+CREATE INDEX IF NOT EXISTS events_feed_click_idx
+    ON events (feed_id, user_id, item_id) WHERE event_type = 'click';
+
+CREATE TABLE IF NOT EXISTS served_candidates (
+    feed_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    item_id BIGINT NOT NULL,
+    features REAL[] NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (feed_id, item_id)
+);
+CREATE INDEX IF NOT EXISTS served_candidates_created_idx ON served_candidates (created_at);

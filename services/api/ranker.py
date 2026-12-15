@@ -65,9 +65,11 @@ class Ranker:
                 log.warning("ranker: failed to load %s: %s", path, e)
 
     def score(self, rows: Sequence[dict]) -> np.ndarray:
-        if not rows:
+        return self.score_features(featurize(rows))
+
+    def score_features(self, X: np.ndarray) -> np.ndarray:
+        if not len(X):
             return np.zeros(0, dtype=np.float32)
-        X = featurize(rows)
         if self.model is not None:
             return self.model.predict(X)
         return self._heuristic(X)
