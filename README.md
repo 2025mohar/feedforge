@@ -12,7 +12,7 @@ A personalized content recommendation engine for Hacker News, built to demonstra
 
 FeedForge ingests Hacker News stories in real time, embeds them with a sentence transformer, and serves each user a personalized feed using a two-stage **retrieval + ranking** pipeline. As users click on stories, the system updates their interest vector atomically (race-safe) and periodically retrains a LightGBM ranker on logged feedback.
 
-Run the local demo with the quick start below, or follow the [deployment guide](docs/deploy.md).
+**Hosted demo:** [Open FeedForge](https://feedforge-mohar.onrender.com/). It uses a snapshot of public Hacker News stories with precomputed embeddings and updates the session’s interest vector after clicks. The local quick start supports live ingestion.
 
 ![Feed screenshot](docs/screenshots/01-feed-home.png)
 
